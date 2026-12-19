@@ -3,125 +3,367 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>日韓リアルタイム通話翻訳</title>
+  <title>Google 日韓リアルタイム翻訳（2台持ち用）</title>
   <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
   <style>
-    body { font-family: -apple-system, sans-serif; margin: 0; padding: 16px; background: #111; color: #fff; }
-    h2 { font-size: 18px; margin-top: 0; }
-    .card { background: #1e1e1e; padding: 12px; border-radius: 12px; margin-bottom: 12px; }
-    button, select, input { font-size: 16px; padding: 10px; border-radius: 8px; border: none; margin: 4px 0; width: 100%; box-sizing: border-box; }
-    button { background: #007aff; color: #fff; font-weight: bold; }
-    button.stop { background: #ff3b30; }
-    button.sub { background: #333; }
-    #log { height: 42vh; overflow-y: auto; background: #000; padding: 10px; border-radius: 8px; }
-    .msg { margin-bottom: 12px; padding: 8px; border-radius: 8px; }
-    .me { background: #1c3a5e; }
-    .other { background: #2c2c2e; }
-    .orig { font-size: 13px; color: #aaa; }
-    .trans { font-size: 18px; font-weight: bold; margin-top: 4px; }
+    :root {
+      --bg: #f8fafd;
+      --surface: #ffffff;
+      --surface-alt: #f1f3f4;
+      --text: #1f1f1f;
+      --muted: #5f6368;
+      --primary: #1a73e8;
+      --primary-hover: #1557b0;
+      --danger: #d93025;
+      --ok-bg: #e6f4ea;
+      --ok-text: #137333;
+      --warn-bg: #fef7e0;
+      --warn-text: #b06000;
+      --border: #dadce0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Google Sans", "Noto Sans JP", -apple-system, BlinkMacSystemFont, sans-serif;
+      margin: 0;
+      padding: 16px;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .app { max-width: 560px; margin: 0 auto; }
+    .header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .g-badge {
+      width: 32px; height: 32px; border-radius: 50%;
+      background: var(--surface); border: 1px solid var(--border);
+      display: grid; place-items: center; font-weight: 700; color: var(--primary); font-size: 18px;
+    }
+    h1 { font-size: 18px; margin: 0; font-weight: 600; }
+    .toast {
+      display: none;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--ok-bg);
+      color: var(--ok-text);
+      border: 1px solid #b7e1cd;
+      font-weight: 600;
+      font-size: 14px;
+      margin-bottom: 10px;
+    }
+    .toast.err {
+      background: #fce8e6;
+      color: var(--danger);
+      border-color: #f6aea9;
+    }
+    .status-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 10px 12px; border-radius: 12px;
+      background: var(--warn-bg); color: var(--warn-text);
+      font-size: 13px; font-weight: 600; margin-bottom: 12px;
+    }
+    .status-bar.ok { background: var(--ok-bg); color: var(--ok-text); }
+    .status-bar.err { background: #fce8e6; color: var(--danger); }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; padding: 14px; margin-bottom: 12px;
+      box-shadow: 0 1px 2px rgba(60,64,67,0.08);
+    }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+    select, input, button {
+      width: 100%; font-size: 15px; border-radius: 10px; padding: 11px 12px; margin-bottom: 10px;
+    }
+    select, input { border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+    .short-id-row { display: flex; gap: 8px; margin-bottom: 10px; }
+    .short-id-row input { margin-bottom: 0; flex: 1; font-family: ui-monospace, monospace; text-transform: lowercase; }
+    .short-id-row button { width: auto; margin-bottom: 0; padding: 0 12px; white-space: nowrap; }
+    button { border: none; background: var(--primary); color: #fff; font-weight: 600; cursor: pointer; }
+    button:hover { background: var(--primary-hover); }
+    button.secondary { background: var(--surface-alt); color: var(--text); border: 1px solid var(--border); }
+    button.stop { background: var(--danger); color: #fff; }
+    .row-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .row-actions button { margin-bottom: 0; }
+    .toggle-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin-top: 8px; }
+    .toggle-row input { width: auto; margin: 0; }
+    .chat-send { display: flex; gap: 8px; margin-top: 10px; }
+    .chat-send input { margin-bottom: 0; flex: 1; }
+    .chat-send button { width: auto; margin-bottom: 0; padding: 0 16px; }
+    #log {
+      height: 38vh; overflow-y: auto; background: var(--surface);
+      border: 1px solid var(--border); border-radius: 16px; padding: 12px;
+    }
+    .msg { padding: 10px 12px; border-radius: 14px; margin-bottom: 10px; max-width: 92%; }
+    .me { background: #e8f0fe; color: var(--text); margin-left: auto; }
+    .other { background: var(--surface-alt); color: var(--text); margin-right: auto; }
+    .meta { font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+    .orig { font-size: 13px; color: var(--muted); }
+    .trans { font-size: 19px; font-weight: 700; margin-top: 4px; line-height: 1.35; }
   </style>
 </head>
 <body>
-  <h2>📞 日韓リアルタイム通話翻訳</h2>
+  <div class="app">
+    <div class="header">
+      <div class="g-badge">G</div>
+      <h1>日韓リアルタイム翻訳（LINE併用）</h1>
+    </div>
 
-  <div class="card">
-    <label>自分の話す言語：</label>
-    <select id="myLang">
-      <option value="ja">日本語（私は日本人）</option>
-      <option value="ko">한국어（韓国語）</option>
-    </select>
-    <p style="font-size:13px;margin:6px 0;">自分のID：<strong id="myId">接続中...</strong></p>
-    <input type="password" id="passcodeInput" placeholder="2人だけの合言葉（例: 0402）">
-    <input type="text" id="peerIdInput" placeholder="相手のIDを入力">
-    <button onclick="connectPeer()">通話＆翻訳をつなぐ</button>
-    <button class="sub" id="recBtn" onclick="toggleRecognition()">🎤 音声翻訳を開始</button>
+    <div id="toast" class="toast"></div>
+
+    <div id="statusBar" class="status-bar">
+      <span id="statusText">状態：短いIDを準備中...</span>
+      <span id="authBadge">合言葉：未設定</span>
+    </div>
+
+    <div class="card">
+      <label for="myLang">自分の話す言語</label>
+      <select id="myLang">
+        <option value="ja">日本語（相手へ韓国語で表示）</option>
+        <option value="ko">한국어（相手へ日本語で表示）</option>
+      </select>
+
+      <label for="myShortId">自分の短いID（例: jp4821）</label>
+      <div class="short-id-row">
+        <input type="text" id="myShortId" maxlength="16" placeholder="4〜16文字">
+        <button type="button" class="secondary" onclick="applyShortId()">ID反映</button>
+        <button type="button" class="secondary" onclick="regenShortId()">再生成</button>
+      </div>
+
+      <label for="passcodeInput">共通の合言葉（2人で同じものを入力）</label>
+      <input type="text" id="passcodeInput" placeholder="例: 0402" oninput="updateAuthBadge()">
+
+      <label for="peerShortId">相手の短いID</label>
+      <input type="text" id="peerShortId" maxlength="16" placeholder="例: kr9104">
+
+      <div class="row-actions">
+        <button type="button" onclick="connectPeer()">翻訳をつなぐ</button>
+        <button type="button" class="secondary" id="recBtn" onclick="toggleRecognition()">🎤 音声翻訳を開始</button>
+      </div>
+
+      <div class="row-actions" style="margin-top:8px;">
+        <button type="button" class="secondary" onclick="clearLog()">🗑 ログ消去</button>
+        <button type="button" class="secondary" onclick="copyShortId()">📋 自分IDコピー</button>
+      </div>
+
+      <div class="toggle-row">
+        <input type="checkbox" id="popupNotify" checked>
+        <label for="popupNotify" style="margin:0;">接続時にポップアップ通知も出す</label>
+      </div>
+
+      <div class="toggle-row">
+        <input type="checkbox" id="ttsToggle">
+        <label for="ttsToggle" style="margin:0;">届いた翻訳文を読み上げる（LINEと被る場合はOFF推奨）</label>
+      </div>
+
+      <div class="chat-send">
+        <input type="text" id="manualText" placeholder="音声が拾えないときは手入力送信">
+        <button type="button" onclick="sendManualText()">送信</button>
+      </div>
+    </div>
+
+    <div id="log"></div>
   </div>
 
-  <div id="log"></div>
-  <audio id="remoteAudio" autoplay playsinline></audio>
-
   <script>
-    const peer = new Peer();
-    let conn = null;
+    const PREFIX = 'gtt-v1-';
+    let peer = null;
+    let dataConn = null;
+    let isVerified = false;
     let recognition = null;
     let isRecognizing = false;
-    let localStream = null;
-    let verifiedPasscode = null;
+    let lastTargetShortId = '';
+    const pendingQueue = [];
+    let toastTimer = null;
 
-    peer.on('open', id => {
-      document.getElementById('myId').textContent = id;
-    });
+    function showToast(msg, isErr = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = 'toast' + (isErr ? ' err' : '');
+      el.style.display = 'block';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.style.display = 'none'; }, 3500);
+    }
 
-    peer.on('connection', c => {
-      conn = c;
+    function setStatus(msg, level = '') {
+      const bar = document.getElementById('statusBar');
+      document.getElementById('statusText').textContent = '状態：' + msg;
+      bar.className = 'status-bar' + (level ? ' ' + level : '');
+    }
+
+    function updateAuthBadge() {
+      const code = document.getElementById('passcodeInput').value.trim();
+      document.getElementById('authBadge').textContent = code ? `合言葉：${code}` : '合言葉：未設定';
+    }
+
+    function randomShortId() {
+      const lang = document.getElementById('myLang').value;
+      const head = lang === 'ko' ? 'kr' : 'jp';
+      const num = Math.floor(1000 + Math.random() * 9000);
+      return `${head}${num}`;
+    }
+
+    function sanitizeId(raw) {
+      return String(raw || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 16);
+    }
+
+    function initPeer(shortId) {
+      const clean = sanitizeId(shortId) || randomShortId();
+      document.getElementById('myShortId').value = clean;
+      if (peer) {
+        try { peer.destroy(); } catch {}
+      }
+      isVerified = false;
+      setStatus(`ID「${clean}」を登録中...`);
+
+      peer = new Peer(PREFIX + clean, { debug: 1 });
+
+      peer.on('open', () => {
+        setStatus(`待機中（自分ID: ${clean}）`);
+      });
+
+      peer.on('error', err => {
+        if (err.type === 'unavailable-id') {
+          const next = randomShortId();
+          showToast(`ID「${clean}」は使用中のため「${next}」に切替`, true);
+          initPeer(next);
+          return;
+        }
+        setStatus('通信エラー: ' + (err.type || err.message), 'err');
+      });
+
+      peer.on('connection', conn => {
+        bindDataConn(conn, false);
+      });
+    }
+
+    function applyShortId() {
+      const val = sanitizeId(document.getElementById('myShortId').value);
+      if (val.length < 3) {
+        showToast('短いIDは3文字以上で入力してください', true);
+        return;
+      }
+      initPeer(val);
+    }
+
+    function regenShortId() {
+      initPeer(randomShortId());
+    }
+
+    function copyShortId() {
+      const val = document.getElementById('myShortId').value.trim();
+      if (!val) return;
+      navigator.clipboard?.writeText(val).then(() => {
+        showToast(`自分ID「${val}」をコピーしました`);
+      }).catch(() => {});
+    }
+
+    function notifyConnected(peerShortId) {
+      const msg = `相手（${peerShortId}）とつながりました！`;
+      setStatus(`接続完了（相手: ${peerShortId}）`, 'ok');
+      showToast(msg, false);
+      if (document.getElementById('popupNotify').checked) {
+        alert(msg);
+      }
+    }
+
+    function flushQueue() {
+      if (!dataConn || !dataConn.open || !isVerified) return;
+      while (pendingQueue.length > 0) {
+        dataConn.send(pendingQueue.shift());
+      }
+    }
+
+    function bindDataConn(conn, isInitiator) {
+      dataConn = conn;
+      isVerified = false;
+      const remoteShortId = conn.peer.replace(PREFIX, '');
+
+      conn.on('open', () => {
+        const code = document.getElementById('passcodeInput').value.trim();
+        if (!code) {
+          setStatus('合言葉を入力してください', 'err');
+          showToast('共通の合言葉を入力してください', true);
+          return;
+        }
+        setStatus('合言葉を確認中...');
+        conn.send({
+          type: 'auth',
+          code,
+          shortId: document.getElementById('myShortId').value.trim()
+        });
+        if (!isInitiator) {
+          // 受信側も自分の合言葉を返して相互確認
+        }
+      });
+
       conn.on('data', async data => {
+        if (!data) return;
+
         if (data.type === 'auth') {
           const myCode = document.getElementById('passcodeInput').value.trim();
           if (!myCode || data.code !== myCode) {
+            isVerified = false;
+            setStatus('合言葉が一致しません', 'err');
+            showToast('合言葉が一致しません。同じ合言葉を入力してください', true);
             conn.send({ type: 'auth_fail' });
-            conn.close();
             return;
           }
-          verifiedPasscode = myCode;
-          conn.send({ type: 'auth_ok' });
-          alert('合言葉が確認されました！「音声翻訳を開始」を押してください');
+          if (!isVerified) {
+            conn.send({
+              type: 'auth_ok',
+              shortId: document.getElementById('myShortId').value.trim()
+            });
+            isVerified = true;
+            notifyConnected(data.shortId || remoteShortId);
+            flushQueue();
+          }
           return;
         }
-        if (!verifiedPasscode) return;
+
+        if (data.type === 'auth_ok') {
+          if (!isVerified) {
+            isVerified = true;
+            notifyConnected(data.shortId || remoteShortId);
+            flushQueue();
+          }
+          return;
+        }
+
+        if (data.type === 'auth_fail') {
+          isVerified = false;
+          setStatus('合言葉エラーで拒否されました', 'err');
+          showToast('相手側で合言葉が一致しませんでした', true);
+          return;
+        }
+
+        if (!isVerified) return;
+
         if (data.type === 'msg') {
           const myLang = document.getElementById('myLang').value;
           const translated = await translateText(data.text, data.lang, myLang);
-          addLog('other', data.text, translated);
+          addLog('other', data.text, translated, data.lang);
+          speakText(translated, myLang);
         }
       });
-    });
 
-    peer.on('call', async call => {
-      const myCode = document.getElementById('passcodeInput').value.trim();
-      if (!verifiedPasscode || !myCode || verifiedPasscode !== myCode) {
-        call.close();
+      conn.on('close', () => {
+        isVerified = false;
+        setStatus('接続が切れました', 'err');
+        showToast('相手との接続が切れました', true);
+      });
+    }
+
+    function connectPeer() {
+      const code = document.getElementById('passcodeInput').value.trim();
+      const target = sanitizeId(document.getElementById('peerShortId').value);
+      if (!code) {
+        showToast('先に共通の合言葉を入力してください', true);
         return;
       }
-      localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      call.answer(localStream);
-      call.on('stream', stream => {
-        document.getElementById('remoteAudio').srcObject = stream;
-      });
-    });
-
-    async function connectPeer() {
-      const targetId = document.getElementById('peerIdInput').value.trim();
-      const code = document.getElementById('passcodeInput').value.trim();
-      if (!targetId) return alert('相手のIDを入力してください');
-      if (!code) return alert('2人だけの合言葉を入力してください');
-
-      conn = peer.connect(targetId);
-      conn.on('open', () => {
-        conn.send({ type: 'auth', code });
-      });
-
-      conn.on('data', async data => {
-        if (data.type === 'auth_fail') {
-          alert('合言葉が一致しませんでした。接続を拒否しました。');
-          conn.close();
-          return;
-        }
-        if (data.type === 'auth_ok') {
-          verifiedPasscode = code;
-          localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          const call = peer.call(targetId, localStream);
-          call.on('stream', stream => {
-            document.getElementById('remoteAudio').srcObject = stream;
-          });
-          alert('接続しました！「音声翻訳を開始」を押してください');
-          return;
-        }
-        if (data.type === 'msg' && verifiedPasscode) {
-          const myLang = document.getElementById('myLang').value;
-          const translated = await translateText(data.text, data.lang, myLang);
-          addLog('other', data.text, translated);
-        }
-      });
+      if (!target) {
+        showToast('相手の短いIDを入力してください', true);
+        return;
+      }
+      lastTargetShortId = target;
+      setStatus(`「${target}」へ接続中...`);
+      const conn = peer.connect(PREFIX + target, { reliable: true });
+      bindDataConn(conn, true);
     }
 
     async function translateText(text, from, to) {
@@ -129,20 +371,76 @@
       const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${from}&tl=${to}&dt=t&q=${encodeURIComponent(text)}`;
       try {
         const res = await fetch(url);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         const json = await res.json();
         return json[0].map(x => x[0]).join('');
       } catch {
+        showToast('翻訳APIの取得に失敗したため原文を表示します', true);
         return text;
       }
     }
 
-    function addLog(who, orig, trans) {
+    function addLog(who, orig, trans, lang) {
       const log = document.getElementById('log');
       const div = document.createElement('div');
       div.className = `msg ${who}`;
-      div.innerHTML = `<div class="orig">${orig}</div><div class="trans">${trans}</div>`;
+      const label = who === 'me' ? '自分' : '相手';
+      div.innerHTML = `
+        <div class="meta">${label} (${lang})</div>
+        <div class="orig">${escapeHtml(orig)}</div>
+        <div class="trans">${escapeHtml(trans)}</div>
+      `;
       log.appendChild(div);
       log.scrollTop = log.scrollHeight;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function sendMsgToPeer(text, lang) {
+      const payload = { type: 'msg', text, lang };
+      if (dataConn && dataConn.open && isVerified) {
+        dataConn.send(payload);
+        return true;
+      }
+      pendingQueue.push(payload);
+      if (lastTargetShortId) {
+        const conn = peer.connect(PREFIX + lastTargetShortId, { reliable: true });
+        bindDataConn(conn, true);
+        showToast('再接続中のため送信待ちキューに入れました', true);
+        return true;
+      }
+      showToast('未接続のため送信できません', true);
+      return false;
+    }
+
+    async function sendManualText() {
+      const input = document.getElementById('manualText');
+      const text = input.value.trim();
+      if (!text) return;
+      const myLang = document.getElementById('myLang').value;
+      const targetLang = myLang === 'ja' ? 'ko' : 'ja';
+      const trans = await translateText(text, myLang, targetLang);
+      addLog('me', text, trans, myLang);
+      sendMsgToPeer(text, myLang);
+      input.value = '';
+    }
+
+    function speakText(text, lang) {
+      if (!document.getElementById('ttsToggle').checked) return;
+      if (!('speechSynthesis' in window)) return;
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = lang === 'ja' ? 'ja-JP' : 'ko-KR';
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(utter);
+    }
+
+    function clearLog() {
+      document.getElementById('log').innerHTML = '';
     }
 
     function toggleRecognition() {
@@ -151,11 +449,14 @@
         isRecognizing = false;
         if (recognition) recognition.stop();
         btn.textContent = '🎤 音声翻訳を開始';
-        btn.className = 'sub';
+        btn.className = 'secondary';
         return;
       }
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SpeechRecognition) return alert('このブラウザは音声認識に非対応です');
+      if (!SpeechRecognition) {
+        showToast('このブラウザは音声認識に非対応です', true);
+        return;
+      }
 
       recognition = new SpeechRecognition();
       const myLang = document.getElementById('myLang').value;
@@ -166,10 +467,8 @@
         const text = e.results[0][0].transcript;
         const targetLang = myLang === 'ja' ? 'ko' : 'ja';
         const trans = await translateText(text, myLang, targetLang);
-        addLog('me', text, trans);
-        if (conn && conn.open && verifiedPasscode) {
-          conn.send({ type: 'msg', text, lang: myLang });
-        }
+        addLog('me', text, trans, myLang);
+        sendMsgToPeer(text, myLang);
       };
 
       recognition.onend = () => {
@@ -181,6 +480,8 @@
       btn.textContent = '⏹ 音声翻訳を停止';
       btn.className = 'stop';
     }
+
+    initPeer(randomShortId());
   </script>
 </body>
 </html>
